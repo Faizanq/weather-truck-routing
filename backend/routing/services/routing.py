@@ -168,7 +168,7 @@ def _keep_if_distinct(kept: list[Route], candidate: Route, fastest: Route) -> No
     if candidate.duration_s > fastest.duration_s * MAX_SLOWDOWN:
         return
     for r in kept:
-        if overlap_ratio(candidate, r) > MAX_OVERLAP and overlap_ratio(r, candidate) > MAX_OVERLAP:
+        if overlap_ratio(candidate, r) > MAX_OVERLAP:
             return
     kept.append(candidate)
 
@@ -220,6 +220,7 @@ def _post_paced(payload: dict):
             with client(timeout=20.0) as http:
                 resp = http.post(VALHALLA_URL, json=payload)
         except Exception as exc:
+            log.warning("valhalla request failed (attempt %d): %s", attempt, type(exc).__name__)
             if attempt == 2:
                 raise UpstreamError(f"routing request failed: {exc}") from exc
             continue
@@ -280,6 +281,7 @@ def _osrm(req: RouteRequest) -> list[Route]:
             resp.raise_for_status()
             body = resp.json()
     except Exception as exc:
+        log.warning("osrm request failed: %s", type(exc).__name__)
         raise UpstreamError("Routing services are unavailable, try again shortly") from exc
     if body.get("code") != "Ok" or not body.get("routes"):
         raise UpstreamError("No drivable route found between those places")

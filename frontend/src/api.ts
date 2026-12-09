@@ -105,8 +105,9 @@ export type PlanRequest = {
 const BASE = import.meta.env.VITE_API_BASE ?? ''
 
 async function parse<T>(resp: Response): Promise<T> {
-  const body = await resp.json().catch(() => ({}))
+  const body: unknown = await resp.json().catch(() => undefined)
   if (!resp.ok) throw new Error(errorMessage(body) || `Request failed (${resp.status})`)
+  if (body === undefined) throw new Error(`Unexpected response from the server (${resp.status})`)
   return body as T
 }
 

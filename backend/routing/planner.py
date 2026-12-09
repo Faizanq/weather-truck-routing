@@ -11,7 +11,7 @@ from .domain.corridor import corridor_grid
 from .domain.geo import LatLon, NearIndex, haversine_mi
 from .domain.hos import Stop, with_hos
 from .driver import plan_stops
-from .domain.ranking import EPSILON_MI, RouteRisk, recommend, summarize
+from .domain.ranking import EPSILON_MI, STRETCH_STEP_MI, RouteRisk, recommend, summarize
 from .domain.risk import RiskLevel, assess
 from .domain.route import Route, sample_checkpoints
 from .services.routing import RouteRequest, find_routes
@@ -40,9 +40,8 @@ MAX_CHECKPOINT_LOCATIONS = int(LOCATION_BUDGET * 0.55)
 REFINE_RESERVE = int(LOCATION_BUDGET * 0.15)
 MAX_GRID_POINTS = 300
 MIN_GRID_POINTS = 150
-# Between checkpoints, the route is checked every STRETCH_STEP_MI against every weather
-# location within a grid cell's reach, so a storm between two samples still counts.
-STRETCH_STEP_MI = 2.0
+# Between checkpoints, the route is checked every STRETCH_STEP_MI (domain.ranking) against every
+# weather location within a grid cell's reach, so a storm between two samples still counts.
 MIN_REACH_MI = 5.0
 # Checkpoints whose forecast is read further than this from their own position say so.
 OFFSET_NOTE_MI = 1.0

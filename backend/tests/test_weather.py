@@ -20,6 +20,17 @@ def series():
     )
 
 
+
+def test_gust_only_sentinel_is_no_data():
+    """A missing or NaN gust with a valid wind is unknown weather, never calm (README: safety rule)."""
+    series = wx.OpenMeteo._parse({
+        "time": ["2026-12-09T14:00", "2026-12-09T15:00"],
+        "wind_speed_10m": [5.0, 5.0], "wind_gusts_10m": [float("nan"), -999.0],
+        "rain": [0.0, 0.0], "showers": [0.0, 0.0], "snowfall": [0.0, 0.0],
+    })
+    assert series.at(datetime(2026, 12, 9, 14, 20, tzinfo=timezone.utc)) is None
+    assert series.at(datetime(2026, 12, 9, 15, 0, tzinfo=timezone.utc)) is None
+
 def test_wind_from_nearest_hour_precip_from_hour_ending_after():
     w = series().at(T + timedelta(minutes=20))
     assert w.wind_mph == 10.0          # 14:00 row

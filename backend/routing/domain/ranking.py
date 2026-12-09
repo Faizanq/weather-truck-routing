@@ -60,6 +60,21 @@ class RouteRisk:
         return (*key, round(self.average_risk, 2), self.duration_s)
 
 
+# Between checkpoints, the route is checked every STRETCH_STEP_MI against every weather
+# sample within reach. Shared by the plan summary and the driver-stop search, which must agree.
+STRETCH_STEP_MI = 2.0
+
+
+def apply_floor(level: RiskLevel | None, floor: RiskLevel | None) -> RiskLevel | None:
+    """The worst weather seen along a stretch overrides an endpoint level it exceeds.
+
+    An unknown endpoint takes the floor only when it is above Low: a calm sample must not turn
+    a stretch with no forecast into a known-calm one."""
+    if floor is not None and (level is None and floor > RiskLevel.LOW or level is not None and floor > level):
+        return floor
+    return level
+
+
 def summarize(
     miles: Sequence[float],
     levels: Sequence[RiskLevel | None],
@@ -83,8 +98,7 @@ def summarize(
             parts = [(lv, length / 2) for lv in (a, b)]
         floor = floors[i] if floors is not None else None
         for level, part in parts:
-            if floor is not None and (level is None and floor > RiskLevel.LOW or level is not None and floor > level):
-                level = floor
+            level = apply_floor(level, floor)
             if level is None:
                 unknown += part
                 continue

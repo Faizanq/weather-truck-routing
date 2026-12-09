@@ -63,11 +63,16 @@ class HourlySeries:
     def at(self, when: datetime) -> Weather | None:
         wind_hour, precip_hour = round_hour(when), ceil_hour(when)
         # Missing any required value means unknown weather, never "calm".
-        if wind_hour not in self.wind or precip_hour not in self.rain or precip_hour not in self.snow:
+        if (
+            wind_hour not in self.wind
+            or wind_hour not in self.gust
+            or precip_hour not in self.rain
+            or precip_hour not in self.snow
+        ):
             return None
         return Weather(
             wind_mph=self.wind[wind_hour],
-            gust_mph=self.gust.get(wind_hour),
+            gust_mph=self.gust[wind_hour],
             rain_in_hr=self.rain[precip_hour],
             snow_in_hr=self.snow[precip_hour],
         )

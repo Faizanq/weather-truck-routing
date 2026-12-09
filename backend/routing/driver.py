@@ -28,12 +28,12 @@ from datetime import datetime, timedelta
 
 from .domain.geo import NearIndex
 from .domain.hos import BREAK_AFTER_S, BREAK_S, MAX_DRIVING_S, REST_S, Hold
+from .domain.ranking import STRETCH_STEP_MI, apply_floor
 from .domain.risk import RiskLevel, assess
 from .domain.route import Route
 
 WAIT_S = 3600.0
 EPS = 1e-6
-STRETCH_STEP_MI = 2.0
 # Hourly forecasts change only on the hour, so a parked window is checked every 15 min.
 PARK_CHECK_S = 900.0
 # Cost terms 0-3, in order: what a stop can keep the truck out of.
@@ -129,8 +129,7 @@ def plan_stops(
         parts = [(max(a, b), length)] if a is not None and b is not None else [(a, length / 2), (b, length / 2)]
         nt = sev = unk = high = weighted = 0.0
         for level, part in parts:
-            if floor is not None and (level is None and floor > RiskLevel.LOW or level is not None and floor > level):
-                level = floor
+            level = apply_floor(level, floor)
             if level is None:
                 unk += part
             elif level == RiskLevel.NO_TRAVEL:

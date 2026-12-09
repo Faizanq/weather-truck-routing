@@ -122,3 +122,20 @@ def test_distance_cap_error_switches_to_legs(monkeypatch):
     monkeypatch.setattr(rs, "_osrm", lambda req: [line(a, b)])
     routes = rs.find_routes(rs.RouteRequest(a, b, 38000))
     assert routes and all(r.source == "valhalla" for r in routes)
+
+
+def test_candidate_lying_on_a_kept_route_is_a_duplicate_even_if_the_kept_route_is_longer():
+    """README: a candidate is kept only if it shares under 85% of *its* length with every kept route."""
+    import math
+
+    def route(points, duration_s):
+        n = len(points)
+        return Route(points=points, elapsed_s=[duration_s * k / (n - 1) for k in range(n)])
+
+    short = route([(40.0, -100.0 + i * 0.01) for i in range(101)], 3600.0)  # ~53 mi straight
+    # The kept route follows the same road, then adds a loop far to the north and comes back.
+    loop = [(40.0 + 0.5 * math.sin(math.pi * k / 60), -99.0) for k in range(1, 60)]
+    long = route(short.points + loop + [short.points[-1]], 5000.0)
+    kept = [long]
+    rs._keep_if_distinct(kept, short, fastest=long)
+    assert kept == [long], "the short route lies entirely on the kept one, so it is a duplicate"
