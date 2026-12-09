@@ -1,0 +1,21 @@
+# Whole stack locally: http://localhost:8080
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
+  backend:
+    build: ./backend
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-docker-only-not-secret}
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend
+      REDIS_URL: redis://redis:6379/0
+      # nginx sets X-Forwarded-For to the client address; trust exactly that one hop.
+      NUM_PROXIES: "1"
+      OPEN_METEO_API_KEY: ${OPEN_METEO_API_KEY:-}
+    depends_on: [redis]
+
+  frontend:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: [backend]

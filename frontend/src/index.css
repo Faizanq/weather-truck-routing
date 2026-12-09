@@ -1,0 +1,60 @@
+/* Layout and controls come from MUI (src/theme.ts). This file only styles what MapLibre
+   renders outside React: the map canvas, its markers and its popups. */
+
+.map { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* No `position` on .truck: MapLibre positions the marker element absolutely. */
+.truck { --risk: #14d29b; filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.55)); }
+.truck-body { position: relative; width: 18px; height: 48px; }
+.truck svg { position: relative; display: block; }
+/* Digital-twin halo: pulses in the risk colour of the weather at the truck's position. */
+.truck-halo {
+  position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--risk) 55%, transparent) 0%, transparent 70%);
+  border: 1.5px solid color-mix(in srgb, var(--risk) 80%, transparent);
+  animation: truck-pulse 1.8s ease-out infinite;
+}
+@keyframes truck-pulse { 0% { transform: scale(0.55); opacity: 0.95; } 100% { transform: scale(1.15); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .truck-halo { animation: none; opacity: 0.6; } }
+/* Parked at the destination: no pulse, slightly dimmed. */
+.truck-arrived .truck-halo { display: none; }
+.truck-arrived svg { opacity: 0.85; }
+/* No `position` on .pin itself: MapLibre positions the marker element absolutely. */
+.pin { cursor: pointer; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.5)); }
+.pin-body { position: relative; }
+.pin svg { display: block; }
+.pin-origin { color: #14d29b; }
+.pin-destination { color: #f84960; }
+.pin-label {
+  position: absolute; left: 30px; top: 4px; white-space: nowrap; font: 700 13px 'DM Sans', system-ui, sans-serif;
+  color: #f4f7f8; text-shadow: 0 1px 3px #061830, 0 0 2px #061830;
+}
+
+.maplibregl-popup-content {
+  font-family: 'DM Sans', system-ui, sans-serif; border-radius: 8px;
+  background: #04283c; color: #f4f7f8; box-shadow: 0 6px 20px rgb(0 0 0 / 0.45);
+}
+.maplibregl-popup-close-button { color: #c4d0d6; }
+.maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: #04283c; }
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: #04283c; }
+.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: #04283c; }
+.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: #04283c; }
+.cp-popup { display: grid; gap: 3px; font-size: 12px; }
+.cp-popup .chip {
+  justify-self: start; display: inline-block; padding: 1px 6px; border-radius: 4px;
+  font-size: 11px; font-weight: 700; white-space: nowrap;
+}
+
+/* Driver stops on the selected route: a labelled callout pointing down at the road. */
+.stop { cursor: pointer; }
+.stop-body {
+  display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border-radius: 999px;
+  font: 700 13px/1 'DM Sans', system-ui, sans-serif; white-space: nowrap; color: #04283c;
+  background: #e8f3f5; border: 2px solid #04283c; box-shadow: 0 2px 8px rgb(0 0 0 / 0.45);
+  position: relative;
+}
+.stop-body::after {
+  content: ''; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%);
+  border: 7px solid transparent; border-top-color: #04283c; border-bottom: 0;
+}
+.stop:hover .stop-body { filter: brightness(1.08); }
