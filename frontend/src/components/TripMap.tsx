@@ -15,65 +15,16 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FeatureCollection } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { type MutableRefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Checkpoint, Plan, RouteOption, Stop } from '../api'
+import type { Checkpoint, Plan, Stop } from '../api'
 import { HEAT_COLOR, HEAT_OPACITY } from '../heat'
-import { bearing, formatTime, levelColor, levelInk, truckStateAt } from '../risk'
+import MapLoading from './MapLoading'
+import { formatTime, levelColor, levelInk, truckStateAt } from '../risk'
 
 // Vite's dependency bundling breaks MapLibre's default worker path; point it at the shipped file.
 setWorkerUrl(workerUrl)
 
 // Dark blue basemap, to sit with the navy UI.
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/fiord'
-/** Where `route` leaves `pin`'s box on screen (grown by half the truck), walking from the
- * origin (`fromStart`) or back from the destination: the point, the travel heading there, and
- * the trip clock (s) when the truck passes it. Null if the pin is not on the map yet. */
-function exitFrom(m: MapLibreMap, route: RouteOption, pin: Marker | undefined, fromStart: boolean) {
-  if (!pin) return null
-  const box = pin.getElement().getBoundingClientRect()
-  const origin = m.getContainer().getBoundingClientRect()
-  const left = box.left - origin.left - TRUCK_HALF_PX
-  const right = box.right - origin.left + TRUCK_HALF_PX
-  const top = box.top - origin.top - TRUCK_HALF_PX
-  const bottom = box.bottom - origin.top + TRUCK_HALF_PX
-  const outside = (c: [number, number]) => {
-    const q = m.project(c)
-    return q.x < left || q.x > right || q.y < top || q.y > bottom
-  }
-  const g = route.geometry
-  const clock = route.elapsed_s
-  const n = g.length
-  const at = (i: number) => (fromStart ? i : n - 1 - i)
-  for (let k = 1; k < n; k++) {
-    const ia = at(k - 1)
-    const ib = at(k)
-    const a = g[ia] as [number, number]
-    const b = g[ib] as [number, number]
-    if (!outside(b)) continue
-    let f = 0
-    if (!outside(a)) {
-      // Bisect for the exit point on this segment.
-      let lo = 0
-      let hi = 1
-      for (let it = 0; it < 20; it++) {
-        const mid = (lo + hi) / 2
-        if (outside([a[0] + (b[0] - a[0]) * mid, a[1] + (b[1] - a[1]) * mid])) hi = mid
-        else lo = mid
-      }
-      f = hi
-    }
-    const position: [number, number] = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
-    return {
-      position,
-      heading: fromStart ? bearing(a, b) : bearing(b, a),
-      t: clock[ia] + (clock[ib] - clock[ia]) * f,
-    }
-  }
-  return null // the whole route is under the pin
-}
-
-/** Half the truck icon's length: how far its centre must stay from a pin's box. */
-const TRUCK_HALF_PX = 22
-
 /** +/- buttons that zoom around a point we choose (the truck), styled like MapLibre's own. */
 class TruckZoomControl implements IControl {
   private box?: HTMLDivElement
@@ -126,6 +77,7 @@ export default function TripMap({ plan, selected, hour, moveTruckRef, showHeatma
   const endpoints = useRef<Marker[]>([])
   const selectRef = useRef(onSelectRoute)
   const [mapError, setMapError] = useState('')
+  const [mapLoading, setMapLoading] = useState(true)
   useEffect(() => {
     selectRef.current = onSelectRoute
   }, [onSelectRoute])
@@ -157,12 +109,16 @@ export default function TripMap({ plan, selected, hour, moveTruckRef, showHeatma
     map.current = m
     let loaded = false
     m.on('error', () => {
-      if (!loaded) setMapError('The base map could not load. Routes and results are still listed on the left.')
+      if (!loaded) {
+        setMapLoading(false)
+        setMapError('The base map could not load. Routes and results are still listed on the left.')
+      }
     })
     ready.current = new Promise((resolve) =>
       m.on('load', () => {
         loaded = true
         setMapError('')
+        setMapLoading(false)
         addLayers(m, selectRef)
         resolve()
       }),
@@ -266,45 +222,16 @@ export default function TripMap({ plan, selected, hour, moveTruckRef, showHeatma
         .setLngLat(state.position)
         .addTo(m)
     }
-    // Near either end the pin covers the road. While the truck is on the stretch of road
-    // under a pin (parked at the origin, waiting there, just leaving, arriving, arrived), show
-    // it where that stretch leaves the pin's box, facing along the road. It then leaves from
-    // there and stops there, with no jump. Recomputed when the view changes (see below).
-    let position = state.position
-    let heading = state.heading
-    const route = p.routes[sel]
-    const t = (when - Date.parse(p.departure)) / 1000
-    const atStart = exitFrom(m, route, endpoints.current[0], true)
-    const atEnd = exitFrom(m, route, endpoints.current[1], false)
-    // Zoom anchor: the truck while it drives; the pin while it is parked at one, since its
-    // spot there depends on zoom and zooming around it would slide it off the pin.
-    zoomAnchor.current = state.position
-    if (atStart && atEnd && atStart.t >= atEnd.t) {
-      // The whole route fits under the pins at this zoom: nothing to slide to.
-    } else if (atStart && t <= atStart.t) {
-      ;({ position, heading } = atStart)
-      zoomAnchor.current = [p.origin.lon, p.origin.lat]
-    } else if (atEnd && t >= atEnd.t) {
-      ;({ position, heading } = atEnd)
-      zoomAnchor.current = [p.destination.lon, p.destination.lat]
-    }
+    // The truck sits exactly where the route puts it, pins included: at the origin before it
+    // leaves and on the destination once it arrives. Zoom around it.
+    const { position, heading } = state
+    zoomAnchor.current = position
     truck.current.setLngLat(position).setRotation(heading)
     const el = truck.current.getElement()
     el.style.setProperty('--risk', levelColor(state.level))
     el.classList.toggle('truck-arrived', state.arrived)
     el.setAttribute('aria-label', state.arrived ? 'Truck arrived at the destination' : 'Truck position at the selected hour')
   }, [])
-  // Parked at a pin, the truck's spot depends on zoom: re-place it when the view changes.
-  useEffect(() => {
-    const m = map.current
-    if (!m) return
-    const onZoom = () => placeTruck(latest.current.hour)
-    m.on('moveend', onZoom)
-    return () => {
-      m.off('moveend', onZoom)
-    }
-  }, [placeTruck])
-
   useEffect(() => {
     moveTruckRef.current = placeTruck
     return () => {
@@ -329,6 +256,7 @@ export default function TripMap({ plan, selected, hour, moveTruckRef, showHeatma
   return (
     <>
       <div ref={container} className="map" />
+      {mapLoading && <MapLoading />}
       {mapError && (
         <Alert severity="error" sx={{ position: 'absolute', top: 16, left: 16, right: 16, zIndex: 2 }}>
           {mapError}
