@@ -81,6 +81,9 @@ def plan_trip(req: TripRequest) -> dict:
     end = max(start + timedelta(hours=hours), latest_eta) + timedelta(hours=MAX_HOLD_HOURS + MAX_WAIT_HOURS)
 
     provider = weather_provider(req)
+    if isinstance(provider, DemoStorm):
+        # Centre the storm on the fastest route's real halfway point and ETA, so it always shows.
+        provider.pin_to(routes[0], req.departure)
     all_points = [cp.point for cps in checkpoints for cp in cps]
     etas = [cp.eta for cps in checkpoints for cp in cps]
     cp_points = weather_locations(all_points, MAX_CHECKPOINT_LOCATIONS)

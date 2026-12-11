@@ -18,13 +18,16 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Iterable, Protocol, Sequence
+from typing import TYPE_CHECKING, Iterable, Protocol, Sequence
 
 from django.core.cache import cache
 
 from ..domain.geo import LatLon, haversine_mi, offset_point
 from ..domain.risk import Weather
 from .http import UpstreamError, client
+
+if TYPE_CHECKING:
+    from ..domain.route import Route
 
 log = logging.getLogger(__name__)
 
@@ -194,12 +197,29 @@ class DemoStorm:
 
     name = "demo-storm"
 
-    def __init__(self, origin: LatLon, destination: LatLon, departure: datetime, radius_mi: float = 110.0):
+    def __init__(
+        self,
+        origin: LatLon,
+        destination: LatLon,
+        departure: datetime,
+        radius_mi: float = 110.0,
+        on_route: Route | None = None,
+    ):
         self.center = ((origin[0] + destination[0]) / 2, (origin[1] + destination[1]) / 2)
         # Road distance is ~1.2x straight-line; trucks average ~55 mph.
         hours_to_mid = haversine_mi(origin, destination) / 2 * 1.2 / 55
         self.t_mid = departure + timedelta(hours=hours_to_mid)
         self.radius_mi = radius_mi
+        if on_route is not None:
+            self.pin_to(on_route, departure)
+
+    def pin_to(self, route: Route, departure: datetime) -> None:
+        """Put the core where the truck really is halfway along this route, when it really
+        gets there (driver stops included). The straight-line guess misses by 80+ miles on
+        interstate routes that bow away from the chord, and by hours once a rest break lands
+        before the midpoint; then the demo shows nothing worse than Moderate."""
+        self.center, seconds = route.at_mile(route.distance_mi / 2)
+        self.t_mid = departure + timedelta(seconds=seconds)
 
     def center_at(self, when: datetime) -> LatLon:
         hours = (when - self.t_mid).total_seconds() / 3600

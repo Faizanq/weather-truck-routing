@@ -97,3 +97,20 @@ def test_open_meteo_short_response_raises_upstream(monkeypatch, settings):
     )
     with pytest.raises(UpstreamError):
         wx.OpenMeteo().series([(40.0, -100.0), (41.0, -101.0)], T, T)
+
+
+def test_demo_storm_pinned_to_route_hits_its_midpoint_at_the_real_eta():
+    """Interstate routes bow away from the chord and rest stops delay the truck; the storm
+    must still sit on the fastest route where and when the truck is halfway along it."""
+    from routing.domain.route import Route
+
+    # A route that bends far north of the straight line and dawdles: 4 points, 40 h total.
+    route = Route(
+        points=[(40.0, -105.0), (43.0, -102.0), (43.0, -98.0), (40.0, -95.0)],
+        elapsed_s=[0.0, 15 * 3600.0, 25 * 3600.0, 40 * 3600.0],
+    )
+    storm = wx.DemoStorm((40.0, -105.0), (40.0, -95.0), T, on_route=route)
+    mid_point, mid_s = route.at_mile(route.distance_mi / 2)
+    assert assess(storm.weather_at(mid_point, T + timedelta(seconds=mid_s)), 20_000).level == RiskLevel.NO_TRAVEL
+    # The chord midpoint, 200 mi south of the route, stays calm at that time.
+    assert assess(storm.weather_at((40.0, -100.0), T + timedelta(seconds=mid_s)), 20_000).level == RiskLevel.LOW
