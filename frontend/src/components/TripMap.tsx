@@ -25,6 +25,18 @@ setWorkerUrl(workerUrl)
 
 // Dark blue basemap, to sit with the navy UI.
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/fiord'
+/** Below this width the time slider sits under the map instead of floating over its bottom. */
+const PHONE_MAX_PX = 900
+
+/**
+ * Room around the fitted routes: the pin labels hang to the right of the pins
+ * and, on wide screens, the slider covers the bottom of the map.
+ */
+export function framePadding(containerWidth: number) {
+  return containerWidth < PHONE_MAX_PX
+    ? { top: 40, bottom: 40, left: 36, right: 96 }
+    : { top: 60, bottom: 120, left: 60, right: 100 }
+}
 /** +/- buttons that zoom around a point we choose (the truck), styled like MapLibre's own. */
 class TruckZoomControl implements IControl {
   private box?: HTMLDivElement
@@ -153,7 +165,7 @@ export default function TripMap({ plan, selected, hour, moveTruckRef, showHeatma
       }
       const bounds = new LngLatBounds()
       plan.routes.forEach((r) => r.geometry.forEach((c) => bounds.extend(c)))
-      m.fitBounds(bounds, { padding: { top: 60, bottom: 120, left: 60, right: 60 }, duration: 800 })
+      m.fitBounds(bounds, { padding: framePadding(m.getContainer().clientWidth), duration: 800 })
     })
   }, [plan])
 
